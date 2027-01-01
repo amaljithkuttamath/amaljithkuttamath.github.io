@@ -22,7 +22,9 @@ export function bootRadar() {
     limit = 15,
     revision = 0,
     currentDate = "",
-    publication: any = null;
+    publication: any = null,
+    publicationRevision = 0,
+    briefUnresolved = false;
   const cache = new Map<string, Promise<string>>();
   const movements = new Map<string, Evolution | null>();
   const movementLoads = new Set<string>();
@@ -118,9 +120,21 @@ export function bootRadar() {
     host.innerHTML = `<div class="radar-error" role="alert"><p>${esc(e instanceof Error ? e.message : "This source could not be loaded.")} The other views remain available.</p><button type="button">Try again</button> <a href="${REPO}/tree/main/reports" target="_blank" rel="noopener noreferrer">Read on GitHub</a></div>`;
     host.querySelector("button")!.addEventListener("click", retry);
   }
+  function updateCoverage(date: string) {
+    const notice = document.getElementById("radar-coverage");
+    if (!notice) return;
+    const partial =
+      !briefUnresolved &&
+      publication?.report === `reports/${date}-digest.md` &&
+      publication.collection_status === "degraded";
+    const label = partial ? "Partial source coverage" : "";
+    if (notice.hidden === partial) notice.hidden = !partial;
+    if (notice.textContent !== label) notice.textContent = label;
+  }
   function status(date: string, degraded: boolean) {
     $("radar-date").textContent = dateLabel(date);
     $("radar-date").setAttribute("datetime", date);
+    updateCoverage(date);
     const matching = publication?.report === `reports/${date}-digest.md`;
     const age = matching ? ageLabel(publication.published_at) : "";
     $("radar-status").textContent = degraded
@@ -139,6 +153,8 @@ export function bootRadar() {
   async function loadBrief(date = "latest") {
     const mine = ++revision,
       host = $("radar-brief");
+    briefUnresolved = true;
+    updateCoverage("");
     host.setAttribute("aria-busy", "true");
     host.innerHTML =
       '<p class="radar-loading">Opening the published briefing…</p>';
@@ -148,7 +164,10 @@ export function bootRadar() {
       );
       if (mine !== revision) return;
       const d = digestView(md, document);
+      if (date !== "latest" && d.date !== date)
+        throw new Error("Edition date mismatch");
       currentDate = d.date;
+      briefUnresolved = false;
       status(d.date, d.degraded);
       host.innerHTML = `${date !== "latest" ? '<button class="radar-back" id="latest-edition">Back to the latest edition</button>' : ""}${d.degraded ? '<p class="radar-notice">Synthesis was unavailable for this edition. The published fallback remains visible below.</p>' : ""}<div class="brief-overview"><div><h2>Daily synthesis</h2><div class="brief-lead">${d.lead}</div></div><aside><span class="folio-label">About this edition</span><p>${d.minutes} minute full read</p><p>${d.degraded ? "Deterministic fallback" : "Machine-generated briefing"}<br/>Check claims against the linked sources.</p><a href="${REPO}/blob/main/reports/${d.date}-digest.md" target="_blank" rel="noopener noreferrer">Original Markdown ↗</a></aside></div>${d.stories.length ? `<h2 class="radar-reading-title">Selected sources</h2><div class="radar-picks">${d.stories.map((s) => `<article class="radar-pick"><h3><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a></h3><p>${s.body}</p></article>`).join("")}</div>` : ""}${d.actions ? `<section class="radar-actions"><h2>Suggested actions</h2><div>${d.actions}</div></section>` : ""}<details class="radar-full"><summary>Read the full briefing <span>${d.minutes} min</span></summary><div id="full-brief"></div></details>`;
       $("full-brief").replaceWith(d.root);
@@ -404,8 +423,10 @@ export function bootRadar() {
   });
   input("archive-search").addEventListener("input", renderArchive);
   async function loadPublication() {
+    const mine = ++publicationRevision;
     try {
       const p = JSON.parse(await read("data/publication.json"));
+      if (mine !== publicationRevision) return;
       if (p && typeof p === "object" && !Array.isArray(p)) {
         publication = p;
         if (!currentDate) {
@@ -424,6 +445,7 @@ export function bootRadar() {
       if (!currentDate)
         $("radar-status").textContent = "Publication time unavailable";
     } catch {
+      if (mine !== publicationRevision) return;
       if (!currentDate)
         $("radar-status").textContent = "Publication time unavailable";
       /* Date-only editions remain usable without a receipt. */
@@ -435,6 +457,7 @@ export function bootRadar() {
     movements.clear();
     movementLoads.clear();
     publication = null;
+    updateCoverage("");
     void loadPublication();
     void loadEvidence();
     void loadArchive();

@@ -24,6 +24,7 @@ import SignalDesk from "../components/SignalDesk.astro";
           Reading publication…
         </span>
         <time id="radar-date">Latest edition</time>
+        <span class="radar-coverage" id="radar-coverage" role="status" aria-live="polite" hidden></span>
         <a href="#briefing" id="jump-briefing">
           Read daily briefing ↓
         </a>
@@ -233,6 +234,18 @@ import SignalDesk from "../components/SignalDesk.astro";
   .radar-status {
     font: var(--text-tag) var(--font-mono);
     color: var(--fg-muted);
+  }
+  .radar-coverage {
+    color: var(--fg);
+    text-align: end;
+    font: var(--text-tag)/1.45 var(--font-mono);
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    border-inline-end: 2px solid var(--signal);
+    padding-inline-end: var(--space-sm);
+  }
+  .radar-coverage[hidden] {
+    display: none;
   }
   .radar-status[data-current="true"]::before {
     content: "";

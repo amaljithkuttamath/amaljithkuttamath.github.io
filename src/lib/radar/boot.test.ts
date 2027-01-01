@@ -12,24 +12,35 @@ function openArchive(
   state = "{}",
   failNotes = false,
   reportBodies: Record<string, string> = {},
+  options: {
+    hash?: string;
+    latest?: string;
+    waitReceipt?: Promise<void>;
+    waitLatest?: Promise<void>;
+    failReceipt?: boolean;
+  } = {},
 ) {
   dom = new JSDOM(
     `<main>
-    <span id="radar-status">Reading publication…</span><time id="radar-date"></time>
+    <span id="radar-status">Reading publication…</span><time id="radar-date"></time><span id="radar-coverage" role="status" aria-live="polite" hidden></span>
+    <div class="radar-tabs"><button role="tab" id="tab-briefing" aria-controls="panel-briefing" data-view="briefing">Briefing</button><button role="tab" aria-controls="panel-evidence" data-view="evidence">Evidence</button><button role="tab" aria-controls="panel-archive" data-view="archive">Archive</button></div>
+    <section id="panel-briefing"></section><section id="panel-evidence"></section><section id="panel-archive"></section>
     <h2 id="signal-title"></h2><div id="evolution-workspace"></div><button data-signal-view="evolution"></button><button data-signal-view="observations"></button><span id="signal-total"></span><div id="signal-workspace"></div><div id="radar-brief"></div><span id="evidence-count"></span>
     <div id="source-filters"></div><input id="evidence-search" />
     <select id="evidence-sort"><option>score</option></select><select id="minimum-score"><option value="0">All</option></select>
     <div id="evidence-result"></div><div id="evidence-list"></div><button id="evidence-more"></button>
     <input id="archive-search" /><div id="archive-result"></div><div id="archive-list"></div>
     <nav id="radar-timeline"></nav><button id="radar-refresh"></button></main>`,
-    { url: "https://example.org/radar#archive" },
+    { url: "https://example.org/radar#" + (options.hash ?? "archive") },
   );
   vi.stubGlobal("document", dom.window.document);
   vi.stubGlobal("window", dom.window);
   vi.stubGlobal("location", dom.window.location);
   const fetcher = vi.fn(
-    async (url: string) =>
-      new Response(
+    async (url: string) => {
+      if (url.endsWith("publication.json")) await options.waitReceipt;
+      if (url.endsWith("latest.md")) await options.waitLatest;
+      return new Response(
         url.endsWith("publication.json")
           ? JSON.stringify(receipt)
           : url.endsWith("state.json")
@@ -38,9 +49,12 @@ function openArchive(
               ? archive
               : /^.*reports\/\d{4}-\d{2}-\d{2}-digest.md$/.test(url)
                 ? `# AI Radar — ${url.match(/(\d{4}-\d{2}-\d{2})-digest/)![1]}\n\nPublished summary.\n\n${reportBodies[url.match(/(\d{4}-\d{2}-\d{2})-digest/)![1]] || ""}`
-                : "",
-        { status: failNotes && url.endsWith("latest.md") ? 503 : 200 },
-      ),
+                : url.endsWith("latest.md")
+                  ? options.latest ?? ""
+                  : "",
+        { status: (failNotes && url.endsWith("latest.md")) || (options.failReceipt && url.endsWith("publication.json")) ? 503 : 200 },
+      );
+    },
   );
   vi.stubGlobal("fetch", fetcher);
   bootRadar();
@@ -186,4 +200,117 @@ it("updates movement summaries and preserves the observation view while stepping
   ).click();
   expect(doc.getElementById("evolution-workspace")!.hidden).toBe(false);
   expect(doc.getElementById("radar-timeline")!.hidden).toBe(true);
+});
+
+const partialReceipt = {
+  report: "reports/2026-12-31-digest.md",
+  published_at: "2026-12-31T18:21:28Z",
+  collection_status: "degraded",
+};
+const latest = "# AI Radar — 2026-12-31\n\nPublished summary.";
+const coverage = () => dom.window.document.getElementById("radar-coverage")!;
+const statusText = () => dom.window.document.getElementById("radar-status")!.textContent;
+const documentBrief = () => dom.window.document.getElementById("radar-brief")!;
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
+it("shows matching partial source coverage when receipt arrives after synthesis", async () => {
+  const gate = deferred();
+  openArchive(partialReceipt, "", "{}", false, {}, {
+    hash: "briefing", latest, waitReceipt: gate.promise,
+  });
+  await vi.waitFor(() => expect(documentBrief().textContent).toContain("Published summary."));
+  expect(coverage().hidden).toBe(true);
+  gate.resolve();
+  await vi.waitFor(() => expect(coverage().hidden).toBe(false));
+  expect(coverage().textContent).toBe("Partial source coverage");
+  expect(coverage().getAttribute("role")).toBe("status");
+  expect(statusText()).toMatch(/^Published/);
+  expect(documentBrief().querySelector(".radar-notice")).toBeNull();
+});
+
+it("shows the matching warning when synthesis arrives after receipt", async () => {
+  const gate = deferred();
+  openArchive(partialReceipt, "", "{}", false, {}, {
+    hash: "briefing", latest, waitLatest: gate.promise,
+  });
+  await vi.waitFor(() => expect(statusText()).toMatch(/^Published/));
+  expect(coverage().hidden).toBe(true);
+  gate.resolve();
+  await vi.waitFor(() => expect(coverage().hidden).toBe(false));
+  expect(coverage().textContent).toBe("Partial source coverage");
+});
+
+it("clears the latest warning on older editions, then restores it on latest", async () => {
+  openArchive(partialReceipt, "", "{}", false, {}, { hash: "briefing", latest });
+  await vi.waitFor(() => expect(coverage().hidden).toBe(false));
+  dom.window.location.hash = "briefing/2026-12-30";
+  await vi.waitFor(() => expect(dom.window.document.getElementById("radar-date")!.getAttribute("datetime")).toBe("2026-12-30"));
+  expect(coverage().hidden).toBe(true);
+  expect(coverage().textContent).toBe("");
+  expect(statusText()).toBe("Published edition");
+  (dom.window.document.getElementById("latest-edition") as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(coverage().hidden).toBe(false));
+  expect(coverage().textContent).toBe("Partial source coverage");
+});
+
+it("keeps publication and synthesis failure separate from coverage status", async () => {
+  openArchive(partialReceipt, "", "{}", false, {}, {
+    hash: "briefing",
+    latest: "# AI Radar — 2026-12-31\n\n> Degraded run — no model synthesis.\n\nUnranked fallback.",
+  });
+  await vi.waitFor(() => expect(coverage().hidden).toBe(false));
+  expect(statusText()).toBe("Fallback edition");
+  expect(documentBrief().querySelector(".radar-notice")).not.toBeNull();
+});
+
+it.each([
+  { receipt: { ...partialReceipt, collection_status: "complete" }, failReceipt: false },
+  { receipt: { ...partialReceipt, collection_status: "unknown" }, failReceipt: false },
+  { receipt: { ...partialReceipt, report: "reports/2026-12-30-digest.md" }, failReceipt: false },
+  { receipt: null, failReceipt: false },
+  { receipt: partialReceipt, failReceipt: true },
+])("does not infer partial coverage from missing, unmatching or non-degraded receipt: $receipt", async ({receipt, failReceipt}) => {
+  openArchive(receipt, "", "{}", false, {}, { hash: "briefing", latest, failReceipt });
+  await vi.waitFor(() => expect(documentBrief().textContent).toContain("Published summary."));
+  expect(coverage().hidden).toBe(true);
+  expect(coverage().textContent).toBe("");
+  expect(statusText()).toMatch(/^Published/);
+});
+
+it("supports keyboard tab navigation without losing the matched edition status", async () => {
+  openArchive(partialReceipt, "", "{}", false, {}, { hash: "briefing", latest });
+  await vi.waitFor(() => expect(coverage().hidden).toBe(false));
+  const briefingTab = dom.window.document.getElementById("tab-briefing")!;
+  briefingTab.focus();
+  briefingTab.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowRight" }));
+  const evidenceTab = dom.window.document.querySelector('[data-view="evidence"]')!;
+  await vi.waitFor(() => expect(evidenceTab.getAttribute("aria-selected")).toBe("true"));
+  expect(dom.window.document.activeElement).toBe(evidenceTab);
+  expect(coverage().hidden).toBe(false);
+  evidenceTab.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowLeft" }));
+  await vi.waitFor(() => expect(briefingTab.getAttribute("aria-selected")).toBe("true"));
+  expect(dom.window.document.activeElement).toBe(briefingTab);
+  expect(coverage().textContent).toBe("Partial source coverage");
+});
+
+it("does not let a stale receipt reintroduce a warning after refresh", async () => {
+  const gate = deferred();
+  const fetcher = openArchive(partialReceipt, "", "{}", false, {}, {
+    hash: "briefing", latest, waitReceipt: gate.promise,
+  });
+  await vi.waitFor(() => expect(documentBrief().textContent).toContain("Published summary."));
+  fetcher.mockImplementationOnce(async () => new Response(JSON.stringify({
+    ...partialReceipt, collection_status: "complete",
+  })));
+  (dom.window.document.getElementById("radar-refresh") as HTMLButtonElement).click();
+  await vi.waitFor(() => expect(statusText()).toMatch(/^Published/));
+  expect(coverage().hidden).toBe(true);
+  gate.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(coverage().hidden).toBe(true);
+  expect(coverage().textContent).toBe("");
 });
