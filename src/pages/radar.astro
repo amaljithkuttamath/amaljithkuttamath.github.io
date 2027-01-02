@@ -15,8 +15,8 @@ import SignalDesk from "../components/SignalDesk.astro";
         <p class="folio-label">Daily AI research feed</p>
         <h1>AI Radar</h1>
         <p>
-          AI papers, models, and code. Inspect the sources, then read the daily
-          synthesis.
+          AI papers, models, and code. Read the daily briefing, then inspect
+          the sources and research threads.
         </p>
       </div>
       <div class="radar-edition">
@@ -28,6 +28,9 @@ import SignalDesk from "../components/SignalDesk.astro";
         <a href="#briefing" id="jump-briefing">
           Read daily briefing ↓
         </a>
+        <a href="#signal-title" id="jump-research">
+          Research threads ↓
+        </a>
         <a
           href="https://github.com/amaljithkuttamath/ai-radar"
           target="_blank"
@@ -37,8 +40,7 @@ import SignalDesk from "../components/SignalDesk.astro";
         </a>
       </div>
     </header>
-    <SignalDesk />
-    <div class="radar-navigation">
+    <div class="radar-navigation" id="briefing">
       <div class="radar-tabs" role="tablist" aria-label="Radar view">
         <button
           id="tab-briefing"
@@ -175,6 +177,7 @@ import SignalDesk from "../components/SignalDesk.astro";
         <p class="radar-loading">Reading the archive…</p>
       </div>
     </section>
+    <SignalDesk />
     <noscript>
       <p>
         JavaScript loads the current research data.{" "}
@@ -423,72 +426,9 @@ import SignalDesk from "../components/SignalDesk.astro";
     font-size: var(--text-small);
     margin-bottom: var(--space-lg);
   }
-  .radar-picks {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-xl);
-    margin: var(--space-xl) 0;
-  }
-  .radar-pick {
-    border-top: 1px solid var(--radar-line);
-    padding-top: var(--space-lg);
-  }
-  .radar-pick h3 {
-    font: 500 1.25rem/1.3 var(--font-serif);
-    letter-spacing: -0.02em;
-    margin: 0 0 var(--space-md);
-  }
-  .radar-pick h3 a:hover {
-    text-decoration: underline;
-    text-underline-offset: 4px;
-  }
-  .radar-pick p {
-    color: var(--fg-muted);
-    font-size: var(--text-small);
-    line-height: 1.8;
-    overflow-wrap: anywhere;
-  }
-  .radar-reading-title {
-    font-size: 1.5rem;
-    margin: var(--space-xl) 0 var(--space-lg);
-  }
-  .radar-actions {
-    display: grid;
-    grid-template-columns: 210px 1fr;
-    gap: var(--space-2xl);
-    padding: var(--space-xl) 0;
-    border-top: 1px solid var(--radar-line);
-  }
-  .radar-actions h2 {
-    font-size: 1.5rem;
-    margin: 0;
-  }
-  .radar-actions li {
-    margin: 0 0 var(--space-md) var(--space-lg);
-    color: var(--fg-muted);
-    font-size: var(--text-body);
-  }
-  .radar-actions a {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-  .radar-full {
-    border-top: 1px solid var(--radar-line);
-    border-bottom: 1px solid var(--radar-line);
-    margin: var(--space-lg) 0;
-  }
-  .radar-full summary {
-    padding: var(--space-lg) 0;
-    cursor: pointer;
-    font-size: var(--text-body);
-  }
-  .radar-full summary span {
-    color: var(--fg-muted);
-    font-size: var(--text-small);
-    margin-left: var(--space-md);
-  }
   .radar-prose {
     max-width: 72ch;
+    margin-bottom: var(--space-xl);
     font-size: 1rem;
     line-height: 1.85;
     padding: var(--space-md) 0 var(--space-xl);
@@ -505,7 +445,7 @@ import SignalDesk from "../components/SignalDesk.astro";
     margin: var(--space-xl) 0 var(--space-lg);
   }
   .radar-prose h3 {
-    font: 500 1rem var(--font-sans);
+    font: 500 1.12rem/1.4 var(--font-sans);
     margin: var(--space-xl) 0 var(--space-md);
   }
   .radar-prose a {
@@ -529,7 +469,7 @@ import SignalDesk from "../components/SignalDesk.astro";
     border-left: 2px solid var(--signal);
     padding-left: var(--space-lg);
   }
-  .radar-prose :is(p, li) {
+  .radar-prose :is(p, li, h2, h3, h4) {
     overflow-wrap: anywhere;
   }
   .evidence-heading {
@@ -715,17 +655,6 @@ import SignalDesk from "../components/SignalDesk.astro";
       display: inline;
       margin-right: var(--space-md);
     }
-    .radar-picks {
-      grid-template-columns: 1fr;
-      gap: var(--space-md);
-    }
-    .radar-pick h3 {
-      font-size: 1.4rem;
-    }
-    .radar-actions {
-      grid-template-columns: 1fr;
-      gap: var(--space-lg);
-    }
     .evidence-heading {
       flex-direction: column;
       align-items: stretch;
@@ -767,7 +696,9 @@ import SignalDesk from "../components/SignalDesk.astro";
       display: none;
     }
     .radar-tabs {
-      gap: var(--space-lg);
+      flex-wrap: wrap;
+      gap: 0 var(--space-md);
+      min-width: 0;
     }
     .radar-tabs button {
       font-size: var(--text-small);

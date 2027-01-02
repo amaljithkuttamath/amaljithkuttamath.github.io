@@ -62,6 +62,10 @@ describe("Radar publication data", () => {
     expect(d.stories[0].body).toBe("Description.");
     expect(d.actions).toContain("Read the source");
     expect(d.root.textContent).toContain("Main list");
+    expect(d.root.textContent).toContain("A current lead.");
+    expect(d.readingRoot.textContent).not.toContain("A current lead.");
+    expect(d.readingRoot.textContent).toContain("Description.");
+    expect(d.readingRoot.textContent).toContain("Read the source.");
     dom.window.close();
   });
   it("sanitizes scripts, remote pixels, handlers, and unsafe links", () => {
@@ -87,6 +91,8 @@ describe("Radar publication data", () => {
     expect(d.degraded).toBe(true);
     expect(d.actions).toContain("Read");
     expect(d.root.querySelector("blockquote")).not.toBeNull();
+    expect(d.readingRoot.querySelector("blockquote")).not.toBeNull();
+    expect(d.readingRoot.textContent).toContain("Read");
     dom.window.close();
   });
 });
@@ -133,5 +139,35 @@ describe("short published reading notes", () => {
       "Tests structured choices.",
     );
     expect(digest.notes.has("https://example.com/item-other")).toBe(false);
+  });
+});
+
+describe("reading-first rendering", () => {
+  it("preserves every section and link while removing only the duplicated lead", () => {
+    const dom = new JSDOM();
+    const d = digestView(
+      "# AI Radar — 2027-01-01\n\nA current lead.\n\n## Main list\n\n### [First story](https://example.org/one) · 4/5\n\nA verified detail.\n\n**Why it matters:** Use it for X, not Y.\n\n### Second story · 3/5\n\n[Source](https://example.org/two)\n\n## Watch-list\n\n- [Watch](https://example.org/watch)\n\nCollection was incomplete: lab_blogs.",
+      dom.window.document,
+    );
+    expect(d.lead).toBe("A current lead.");
+    expect(d.root.firstElementChild?.textContent).toBe("A current lead.");
+    expect(d.readingRoot.firstElementChild?.textContent).toBe("Main list");
+    const expected = [...d.root.children].slice(1).map(n => n.outerHTML);
+    expect([...d.readingRoot.children].map(n => n.outerHTML)).toEqual(expected);
+    expect(d.readingRoot.querySelectorAll("h3")).toHaveLength(2);
+    expect(d.readingRoot.querySelector('a[href="https://example.org/one"]')?.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(d.readingRoot.textContent).toContain("Collection was incomplete");
+    dom.window.close();
+  });
+
+  it("does not turn a first story body into an invented lead when no lead exists", () => {
+    const dom = new JSDOM();
+    const d = digestView(
+      "# AI Radar — 2027-01-01\n\n## Main list\n\n### Story\n\nA published story body.",
+      dom.window.document,
+    );
+    expect(d.lead).toBe("");
+    expect(d.readingRoot.innerHTML).toBe(d.root.innerHTML);
+    dom.window.close();
   });
 });
