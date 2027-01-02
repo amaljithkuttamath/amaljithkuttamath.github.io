@@ -341,3 +341,25 @@ it("jumps to research without changing edition, and the research return link foc
   expect(dom.window.location.hash).toBe("#briefing/2026-12-30");
   expect(coverage().hidden).toBe(true);
 });
+
+it("restores keyboard focus after a browser hash change resets it, without stealing route focus", async () => {
+  openArchive(partialReceipt, "", "{}", false, {}, { hash: "evidence", latest });
+  const doc = dom.window.document;
+  const evidenceTab = doc.querySelector('[data-view="evidence"]') as HTMLButtonElement;
+  const briefingTab = doc.getElementById("tab-briefing")!;
+  const archiveTab = doc.querySelector('[data-view="archive"]')!;
+  await vi.waitFor(() => expect(evidenceTab.getAttribute("aria-selected")).toBe("true"));
+  evidenceTab.focus();
+  evidenceTab.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowLeft" }));
+  // Simulate real Chromium's native fragment navigation blurring the tab
+  // between the key handler and async hashchange.
+  doc.body.tabIndex = 0;
+  doc.body.focus();
+  expect(doc.activeElement).toBe(doc.body);
+  await vi.waitFor(() => expect(briefingTab.getAttribute("aria-selected")).toBe("true"));
+  expect(doc.activeElement).toBe(briefingTab);
+  doc.body.focus();
+  dom.window.location.hash = "archive";
+  await vi.waitFor(() => expect(archiveTab.getAttribute("aria-selected")).toBe("true"));
+  expect(doc.activeElement).toBe(doc.body);
+});
