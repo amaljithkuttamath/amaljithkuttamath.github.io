@@ -380,6 +380,7 @@ export function bootRadar() {
     }
   }
   let briefKey = "";
+  let keyboardView: string | null = null;
   function route(force = false) {
     if (location.hash === "#main" || (location.hash === "#signal-title" && !force)) return;
     renderTimeline();
@@ -394,6 +395,17 @@ export function bootRadar() {
         b.tabIndex = active ? 0 : -1;
         $(b.getAttribute("aria-controls")!).hidden = !active;
       });
+    // Hash navigation may reset DOM focus after the arrow-key handler runs.
+    // Restore it after applying the selected tab, only for keyboard navigation
+    // initiated here; never steal focus on an unrelated route change.
+    if (keyboardView !== null) {
+      const target = keyboardView;
+      keyboardView = null;
+      if (target === view)
+        document
+          .querySelector<HTMLElement>('.radar-tabs [role="tab"][aria-selected="true"]')
+          ?.focus();
+    }
     if (view === "briefing") {
       const key = validDate(date || "") ? date : "latest";
       if (key !== "latest") showResearch("evolution");
@@ -418,8 +430,10 @@ export function bootRadar() {
         else if (e.key === "End") next = buttons.length - 1;
         else return;
         e.preventDefault();
-        buttons[next].focus();
-        buttons[next].click();
+        const target = buttons[next];
+        keyboardView = location.hash === `#${target.dataset.view}` ? null : target.dataset.view!;
+        target.focus();
+        target.click();
       });
     });
   for (const id of ["evidence-search", "evidence-sort", "minimum-score"])
