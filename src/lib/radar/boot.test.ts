@@ -25,7 +25,7 @@ function openArchive(
     <span id="radar-status">Reading publication…</span><time id="radar-date"></time><span id="radar-coverage" role="status" aria-live="polite" hidden></span>
     <div class="radar-tabs"><button role="tab" id="tab-briefing" aria-controls="panel-briefing" data-view="briefing">Briefing</button><button role="tab" aria-controls="panel-evidence" data-view="evidence">Evidence</button><button role="tab" aria-controls="panel-archive" data-view="archive">Archive</button></div>
     <section id="panel-briefing"></section><section id="panel-evidence"></section><section id="panel-archive"></section>
-    <h2 id="signal-title"></h2><div id="evolution-workspace"></div><button data-signal-view="evolution"></button><button data-signal-view="observations"></button><span id="signal-total"></span><div id="signal-workspace"></div><div id="radar-brief"></div><span id="evidence-count"></span>
+    <a id="jump-research" href="#signal-title">Research threads</a><h2 id="signal-title" tabindex="-1"></h2><div id="evolution-workspace"></div><button data-signal-view="evolution"></button><button data-signal-view="observations"></button><span id="signal-total"></span><div id="signal-workspace"></div><div id="radar-brief"></div><span id="evidence-count"></span>
     <div id="source-filters"></div><input id="evidence-search" />
     <select id="evidence-sort"><option>score</option></select><select id="minimum-score"><option value="0">All</option></select>
     <div id="evidence-result"></div><div id="evidence-list"></div><button id="evidence-more"></button>
@@ -313,4 +313,31 @@ it("does not let a stale receipt reintroduce a warning after refresh", async () 
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(coverage().hidden).toBe(true);
   expect(coverage().textContent).toBe("");
+});
+
+it("puts current stories and source links directly in the briefing without a disclosure or repeated lead", async () => {
+  const report = "# AI Radar — 2026-12-31\n\nPublished summary.\n\n## Main list\n\n### [Research item](https://example.org/paper) · 4/5\n\nEvidence from the paper.\n\n## Watch-list\n\n[Next thing](https://example.org/watch)";
+  openArchive(partialReceipt, "", "{}", false, {}, { hash: "briefing", latest: report });
+  await vi.waitFor(() => expect(documentBrief().querySelector("h3")?.textContent).toBe("Research item · 4/5"));
+  expect(documentBrief().querySelector("details")).toBeNull();
+  expect(documentBrief().querySelectorAll('a[href="https://example.org/paper"]')).toHaveLength(1);
+  expect(documentBrief().textContent?.match(/Published summary\./g)).toHaveLength(1);
+  expect(documentBrief().textContent).toContain("Next thing");
+  expect(coverage().textContent).toBe("Partial source coverage");
+});
+
+it("jumps to research without changing edition, and the research return link focuses the briefing", async () => {
+  const source = "| [2026-12-31](2026-12-31-digest.md) | Latest |\n| [2026-12-30](2026-12-30-digest.md) | Earlier |";
+  openArchive(partialReceipt, source, "{}", false, {}, { hash: "briefing/2026-12-30", latest });
+  const doc = dom.window.document;
+  await vi.waitFor(() => expect(doc.getElementById("radar-date")?.getAttribute("datetime")).toBe("2026-12-30"));
+  const heading = doc.getElementById("signal-title")!;
+  (doc.getElementById("jump-research") as HTMLAnchorElement).click();
+  expect(doc.activeElement).toBe(heading);
+  expect(dom.window.location.hash).toBe("#briefing/2026-12-30");
+  await vi.waitFor(() => expect(doc.querySelector('#evolution-workspace a[href="#briefing/2026-12-30"]')).not.toBeNull());
+  (doc.querySelector('#evolution-workspace a[href="#briefing/2026-12-30"]') as HTMLAnchorElement).click();
+  expect(doc.activeElement).toBe(doc.getElementById("tab-briefing"));
+  expect(dom.window.location.hash).toBe("#briefing/2026-12-30");
+  expect(coverage().hidden).toBe(true);
 });

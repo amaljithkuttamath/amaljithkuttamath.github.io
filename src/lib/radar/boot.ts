@@ -29,6 +29,11 @@ export function bootRadar() {
   const movements = new Map<string, Evolution | null>();
   const movementLoads = new Set<string>();
   let movementRevision = 0;
+  function focusBriefing() {
+    const tab = document.getElementById("tab-briefing");
+    tab?.focus();
+    tab?.scrollIntoView?.({ block: "start", behavior: "instant" });
+  }
   function showResearch(view: string) {
     const evolution = document.getElementById("evolution-workspace");
     if (!evolution) return;
@@ -169,10 +174,14 @@ export function bootRadar() {
       currentDate = d.date;
       briefUnresolved = false;
       status(d.date, d.degraded);
-      host.innerHTML = `${date !== "latest" ? '<button class="radar-back" id="latest-edition">Back to the latest edition</button>' : ""}${d.degraded ? '<p class="radar-notice">Synthesis was unavailable for this edition. The published fallback remains visible below.</p>' : ""}<div class="brief-overview"><div><h2>Daily synthesis</h2><div class="brief-lead">${d.lead}</div></div><aside><span class="folio-label">About this edition</span><p>${d.minutes} minute full read</p><p>${d.degraded ? "Deterministic fallback" : "Machine-generated briefing"}<br/>Check claims against the linked sources.</p><a href="${REPO}/blob/main/reports/${d.date}-digest.md" target="_blank" rel="noopener noreferrer">Original Markdown ↗</a></aside></div>${d.stories.length ? `<h2 class="radar-reading-title">Selected sources</h2><div class="radar-picks">${d.stories.map((s) => `<article class="radar-pick"><h3><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a></h3><p>${s.body}</p></article>`).join("")}</div>` : ""}${d.actions ? `<section class="radar-actions"><h2>Suggested actions</h2><div>${d.actions}</div></section>` : ""}<details class="radar-full"><summary>Read the full briefing <span>${d.minutes} min</span></summary><div id="full-brief"></div></details>`;
-      $("full-brief").replaceWith(d.root);
+      const overview = d.lead
+        ? `<div><h2>Daily synthesis</h2><div class="brief-lead">${d.lead}</div></div>`
+        : '<div><h2>Daily briefing</h2><p class="radar-meta">No separate lead was published for this edition.</p></div>';
+      host.innerHTML = `${date !== "latest" ? '<button class="radar-back" id="latest-edition">Back to the latest edition</button>' : ""}${d.degraded ? '<p class="radar-notice">Synthesis was unavailable for this edition. The published fallback remains visible below.</p>' : ""}<div class="brief-overview">${overview}<aside><span class="folio-label">About this edition</span><p>${d.minutes} minute full read</p><p>${d.degraded ? "Deterministic fallback" : "Machine-generated briefing"}<br/>Check claims against the linked sources.</p><a href="${REPO}/blob/main/reports/${d.date}-digest.md" target="_blank" rel="noopener noreferrer">Original Markdown ↗</a></aside></div><div id="reading-brief"></div>`;
+      $("reading-brief").replaceWith(d.readingRoot);
       $("latest-edition")?.addEventListener("click", () => {
         location.hash = "briefing";
+        focusBriefing();
       });
     } catch (e) {
       if (mine === revision) error(host, e, () => loadBrief(date));
@@ -331,6 +340,7 @@ export function bootRadar() {
       .forEach((b) =>
         b.addEventListener("click", () => {
           location.hash = `briefing/${b.dataset.date}`;
+          focusBriefing();
         }),
       );
   }
@@ -371,7 +381,7 @@ export function bootRadar() {
   }
   let briefKey = "";
   function route(force = false) {
-    if (location.hash === "#main") return;
+    if (location.hash === "#main" || (location.hash === "#signal-title" && !force)) return;
     renderTimeline();
     paintEvolution();
     const [part, date] = location.hash.slice(1).split("/"),
@@ -471,9 +481,22 @@ export function bootRadar() {
       ),
     );
   $("radar-refresh").addEventListener("click", refresh);
-  document.getElementById("jump-briefing")?.addEventListener("click", () => {
-    $("tab-briefing").focus();
-    $("tab-briefing").scrollIntoView({ block: "start", behavior: "instant" });
+  document.getElementById("jump-briefing")?.addEventListener("click", focusBriefing);
+  document.getElementById("evolution-workspace")?.addEventListener("click", (event) => {
+    const link = (event.target as Element | null)?.closest?.('a[href^="#briefing/"]');
+    if (!link) return;
+    const hash = link.getAttribute("href");
+    if (!hash || !validDate(hash.slice("#briefing/".length))) return;
+    event.preventDefault();
+    location.hash = hash;
+    focusBriefing();
+  });
+  document.getElementById("jump-research")?.addEventListener("click", (event) => {
+    const heading = document.getElementById("signal-title");
+    if (!heading) return;
+    event.preventDefault();
+    heading.focus();
+    heading.scrollIntoView?.({ block: "start", behavior: "instant" });
   });
   window.addEventListener("hashchange", () => route());
   refresh();

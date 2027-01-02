@@ -93,7 +93,14 @@ export function digestView(markdown: string, document: Document) {
       p.replaceWith(h);
     }
   }
-  const lead = root.querySelector(":scope > p");
+  // A lead is only a paragraph before the first section. Never promote a story's
+  // first paragraph in an edition that starts directly with a heading.
+  const children = [...root.children];
+  const firstSection = children.findIndex((node) => /^H[234]$/.test(node.tagName));
+  const leadIndex = children.findIndex(
+    (node, i) => node.tagName === "P" && (firstSection < 0 || i < firstSection),
+  );
+  const lead = leadIndex >= 0 ? children[leadIndex] : null;
   const sections = [...root.querySelectorAll("h2")].map((h, i) => {
     h.id = `brief-section-${i}`;
     return { id: h.id, title: h.textContent || "" };
@@ -148,11 +155,16 @@ export function digestView(markdown: string, document: Document) {
       node = node.nextElementSibling;
     }
   }
+  // Retain the complete sanitized tree for evidence/edition evolution. The
+  // reading view avoids echoing the already-visible lead, not any other text.
+  const readingRoot = root.cloneNode(true) as HTMLElement;
+  if (leadIndex >= 0) readingRoot.children[leadIndex].remove();
   const degraded = /Degraded run|no model synthesis/i.test(markdown);
   return {
     root,
+    readingRoot,
     date,
-    lead: lead?.innerHTML || "Open the full briefing to read this edition.",
+    lead: lead?.innerHTML || "",
     stories,
     notes,
     sections,
